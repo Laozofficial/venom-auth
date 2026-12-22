@@ -11,6 +11,8 @@ read and patched:
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-22
+
 ### Security
 
 - Passport: an authorization code issued for a redirect URI is exchanged only when the token
