@@ -11,6 +11,12 @@ read and patched:
 
 ## [Unreleased]
 
+### Security
+
+- Passport: an authorization code issued for a redirect URI is exchanged only when the token
+  request sends that same `redirect_uri`. Leaving the field out used to skip the check
+  (RFC 6749 section 4.1.3).
+
 ## [0.0.5] - 2026-12-10
 
 ### Added

@@ -249,3 +249,25 @@ def test_passport_rejects_public_client_without_pkce_and_bad_redirect(passportTa
     assert wrongUri.value.error == "invalid_client"
     assert OAuthError("invalid_request", "why").toDict() == {"error": "invalid_request", "error_description": "why"}
     assert pkceChallenge("abc") == jwt.b64encode(hashlib.sha256(b"abc").digest())
+
+
+def test_a_code_issued_for_a_redirect_uri_needs_the_same_redirect_uri_to_be_exchanged(manager, alice, passportTables):
+    # RFC 6749 4.1.3: leaving redirect_uri out of the token request must not skip the check
+    manager.config["guards"]["api"] = {"driver": "passport", "provider": "users"}
+    client, secret = ClientRepository().create(alice.id, "Web app", "https://app.test/callback")
+    server = Passport.server()
+    authorization = server.validateAuthorizationRequest(FakeRequest(query={
+        "client_id": client.id, "redirect_uri": "https://app.test/callback", "response_type": "code", "state": "s"}))
+    code = server.approveAuthorization(authorization, alice).split("code=")[1].split("&")[0]
+
+    for redirect in (None, "", "https://evil.test/callback"):
+        body = {"grant_type": "authorization_code", "code": code}
+        if redirect is not None:
+            body["redirect_uri"] = redirect
+        with pytest.raises(OAuthError) as refused:
+            server.respondToAccessTokenRequest(_tokenRequest(body, client.id, secret))
+        assert refused.value.error == "invalid_grant"
+
+    tokens = server.respondToAccessTokenRequest(_tokenRequest({"grant_type": "authorization_code", "code": code,
+                                                               "redirect_uri": "https://app.test/callback"}, client.id, secret))
+    assert tokens["token_type"] == "Bearer"
