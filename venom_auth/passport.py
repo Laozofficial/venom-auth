@@ -300,7 +300,8 @@ class AuthorizationServer:
             raise OAuthError("invalid_grant", "The authorization code is invalid.")
         if _asDatetime(code.expires_at) <= datetime.now():
             raise OAuthError("invalid_grant", "The authorization code has expired.")
-        if code.redirect_uri and body.get("redirect_uri") and body["redirect_uri"] != code.redirect_uri:
+        # RFC 6749 4.1.3: a code issued for a redirect URI is exchanged only with that same URI
+        if code.redirect_uri and body.get("redirect_uri") != code.redirect_uri:
             raise OAuthError("invalid_grant", "The redirect URI does not match the one the code was issued for.")
         if code.code_challenge:
             verifier = body.get("code_verifier")
