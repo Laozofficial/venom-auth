@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "venom-auth"
-version = "0.0.7"
+version = "1.0.0"
 description = "Authentication for Venom: sessions, API tokens, JWT, an OAuth2 server, social login, and hosted providers like WorkOS, Auth0, Clerk, Firebase and Supabase."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -12,13 +12,15 @@ requires-python = ">=3.11"
 authors = [{ name = "Venom Contributors" }]
 keywords = ["auth", "authentication", "oauth2", "jwt", "sanctum", "passport", "socialite", "laravel", "venom", "workos", "auth0", "clerk"]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Typing :: Typed",
   "Topic :: Internet :: WWW/HTTP :: Session",
   "Topic :: Security",
@@ -28,12 +30,12 @@ dependencies = []
 
 [project.optional-dependencies]
 # Sanctum and Passport keep their tokens in tables through VenomORM models: pip install venom-auth[tokens]
-tokens = ["venom-orm>=0.0.1,<0.1"]
+tokens = ["venom-orm>=1.0,<2"]
 bcrypt = ["bcrypt>=4"]
 argon2 = ["argon2-cffi>=23"]
 rsa = ["cryptography>=42"]
-all = ["bcrypt>=4", "argon2-cffi>=23", "cryptography>=42", "venom-orm>=0.0.1,<0.1"]
-dev = ["pytest>=8", "ruff>=0.6", "cryptography>=42", "venom-orm>=0.0.1,<0.1"]
+all = ["bcrypt>=4", "argon2-cffi>=23", "cryptography>=42", "venom-orm>=1.0,<2"]
+dev = ["pytest>=8", "ruff>=0.6", "cryptography>=42", "venom-orm>=1.0,<2", "tzdata; sys_platform == 'win32'"]
 
 [project.urls]
 Homepage = "https://github.com/Laozofficial/venom-auth"

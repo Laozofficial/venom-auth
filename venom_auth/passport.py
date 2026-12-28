@@ -18,12 +18,13 @@ import hashlib
 import secrets
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Callable
 from urllib.parse import urlencode
 
 from venomorm import Model
 
+from venom_auth.clock import currentTime, storedTime
 from venom_auth import jwt
 from venom_auth.exceptions import OAuthError, TokenException
 from venom_auth.guards import Guard
@@ -251,7 +252,7 @@ class AuthorizationServer:
             "id": code, "user_id": user.getAuthIdentifier(), "client_id": authorization.client.id,
             "scopes": authorization.scopes, "revoked": False, "redirect_uri": authorization.redirectUri,
             "code_challenge": authorization.codeChallenge, "code_challenge_method": authorization.codeChallengeMethod,
-            "expires_at": (datetime.now() + timedelta(minutes=this.authCodesExpireIn)).strftime(DATE),
+            "expires_at": (currentTime() + timedelta(minutes=this.authCodesExpireIn)).strftime(DATE),
         })
         return _withQuery(authorization.redirectUri, {"code": code, **({"state": authorization.state} if authorization.state else {})})
 
@@ -298,7 +299,7 @@ class AuthorizationServer:
         code = OAuthAuthCode.find(body.get("code") or "")
         if code is None or code.revoked or code.client_id != client.id:
             raise OAuthError("invalid_grant", "The authorization code is invalid.")
-        if _asDatetime(code.expires_at) <= datetime.now():
+        if storedTime(code.expires_at) <= currentTime():
             raise OAuthError("invalid_grant", "The authorization code has expired.")
         # RFC 6749 4.1.3: a code issued for a redirect URI is exchanged only with that same URI
         if code.redirect_uri and body.get("redirect_uri") != code.redirect_uri:
@@ -336,7 +337,7 @@ class AuthorizationServer:
         except TokenException:
             raise OAuthError("invalid_grant", "The refresh token is invalid.")
         refresh = OAuthRefreshToken.find(claims.get("jti", ""))
-        if refresh is None or refresh.revoked or _asDatetime(refresh.expires_at) <= datetime.now():
+        if refresh is None or refresh.revoked or storedTime(refresh.expires_at) <= currentTime():
             raise OAuthError("invalid_grant", "The refresh token is invalid or has expired.")
         access = OAuthAccessToken.find(refresh.access_token_id)
         if access is None or access.client_id != client.id:
@@ -354,7 +355,7 @@ class AuthorizationServer:
                     name: str | None = None, expiresIn: int | None = None) -> dict[str, Any]:
         tokenId = secrets.token_hex(40)
         minutes = expiresIn or this.tokensExpireIn
-        expiresAt = datetime.now() + timedelta(minutes=minutes)
+        expiresAt = currentTime() + timedelta(minutes=minutes)
         OAuthAccessToken.create({"id": tokenId, "user_id": userId, "client_id": client.id, "name": name,
                                  "scopes": scopes, "revoked": False, "expires_at": expiresAt.strftime(DATE)})
         now = int(time.time())
@@ -365,10 +366,11 @@ class AuthorizationServer:
         answer = {"token_type": "Bearer", "expires_in": minutes * 60, "access_token": jwt.encode(claims, this.key)}
         if refresh:
             refreshId = secrets.token_hex(40)
-            refreshExpires = datetime.now() + timedelta(minutes=this.refreshTokensExpireIn)
+            refreshExpires = currentTime() + timedelta(minutes=this.refreshTokensExpireIn)
             OAuthRefreshToken.create({"id": refreshId, "access_token_id": tokenId, "revoked": False,
                                       "expires_at": refreshExpires.strftime(DATE)})
-            answer["refresh_token"] = jwt.encode({"jti": refreshId, "access_token_id": tokenId, "exp": int(refreshExpires.timestamp())}, this.key)
+            answer["refresh_token"] = jwt.encode({"jti": refreshId, "access_token_id": tokenId,
+                                                  "exp": now + this.refreshTokensExpireIn * 60}, this.key)
         return answer
 
     def createPersonalAccessToken(this, user: Any, name: str, scopes: list[str] | None = None) -> "PersonalAccessTokenResult":
@@ -383,7 +385,7 @@ class AuthorizationServer:
         row = OAuthAccessToken.find(claims.get("jti", ""))
         if row is None or row.revoked:
             raise TokenException("The access token has been revoked.")
-        if row.expires_at and _asDatetime(row.expires_at) <= datetime.now():
+        if row.expires_at and storedTime(row.expires_at) <= currentTime():
             raise TokenException("The access token has expired.")
         return claims, row
 
@@ -613,9 +615,3 @@ def _header(request: Any, name: str) -> str | None:
 
 def _withQuery(url: str, params: dict[str, Any]) -> str:
     return url + ("&" if "?" in url else "?") + urlencode(params)
-
-
-def _asDatetime(value: Any) -> datetime:
-    if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(str(value).replace("Z", ""))

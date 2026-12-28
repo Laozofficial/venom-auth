@@ -18,6 +18,7 @@ from typing import Any
 
 from venomorm import Model
 
+from venom_auth.clock import currentTime, storedTime
 from venom_auth.guards import Guard
 from venom_auth.providers import UserProvider, hashToken
 
@@ -37,7 +38,7 @@ class PersonalAccessToken(Model):
 
     def expired(this) -> bool:
         expiresAt = this.expires_at
-        return expiresAt is not None and _asDatetime(expiresAt) <= datetime.now()
+        return expiresAt is not None and storedTime(expiresAt) <= currentTime()
 
     @classmethod
     def findToken(cls, token: str) -> "PersonalAccessToken | None":
@@ -83,14 +84,14 @@ class HasApiTokens:
     """Mixin for the user model."""
 
     def tokens(this):
-        return PersonalAccessToken.query().where("tokenable_type", _morphName(this)).where("tokenable_id", this.getKey())
+        return PersonalAccessToken.query().whereIn("tokenable_type", _morphNames(this)).where("tokenable_id", this.getKey())
 
     def createToken(this, name: str, abilities: list[str] | None = None, expiresAt: datetime | None = None) -> NewAccessToken:
         plain = secrets.token_urlsafe(30).replace("-", "a").replace("_", "b")[:40]
         row = PersonalAccessToken.create({
             "tokenable_type": _morphName(this), "tokenable_id": this.getKey(), "name": name,
             "token": hashToken(plain), "abilities": list(abilities or ["*"]),
-            "expires_at": expiresAt.strftime("%Y-%m-%d %H:%M:%S") if expiresAt else None,
+            "expires_at": storedTime(expiresAt).strftime("%Y-%m-%d %H:%M:%S") if expiresAt else None,
         })
         return NewAccessToken(row, f"{row.getKey()}|{plain}")
 
@@ -134,24 +135,24 @@ class SanctumGuard(Guard):
         token = this.tokenModel.findToken(bearer)
         if token is None or token.expired():
             return None
-        if this.expiration and _asDatetime(token.created_at) + timedelta(minutes=this.expiration) <= datetime.now():
+        if this.expiration and storedTime(token.created_at) + timedelta(minutes=this.expiration) <= currentTime():
             return None
         user = this._tokenable(token)
         if user is None:
             return None
         if hasattr(user, "withAccessToken"):
             user.withAccessToken(token)
-        token.forceFill({"last_used_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}).save()
+        token.forceFill({"last_used_at": currentTime().strftime("%Y-%m-%d %H:%M:%S")}).save()
         return user
 
     def _tokenable(this, token: PersonalAccessToken) -> Any:
         if this.provider is not None:
             user = this.provider.retrieveById(token.tokenable_id)
-            if user is None or _morphName(user) == token.tokenable_type:
+            if user is None or token.tokenable_type in _morphNames(user):
                 return user
             return None
         for modelClass in Model.__subclasses__():
-            if _morphName(modelClass) == token.tokenable_type:
+            if token.tokenable_type in _morphNames(modelClass):
                 return modelClass.find(token.tokenable_id)
         return None
 
@@ -189,10 +190,11 @@ def sanctumGuardFactory(name: str, settings: dict[str, Any], scope: Any, provide
 
 def _morphName(subject: Any) -> str:
     modelClass = subject if isinstance(subject, type) else type(subject)
-    return getattr(modelClass, "morphClass", None) or modelClass.__name__
+    alias = getattr(modelClass, "getMorphClass", None)
+    return getattr(modelClass, "morphClass", None) or (alias() if callable(alias) else modelClass.__name__)
 
 
-def _asDatetime(value: Any) -> datetime:
-    if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(str(value).replace("Z", ""))
+def _morphNames(subject: Any) -> list[str]:
+    """The names its tokens may be stored under: its morph name, and the class name used before 1.0."""
+    modelClass = subject if isinstance(subject, type) else type(subject)
+    return list(dict.fromkeys([_morphName(modelClass), modelClass.__name__]))

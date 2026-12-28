@@ -12,8 +12,9 @@ and `remember_token`. Override the getters when the columns are named differentl
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
+
+from venom_auth.clock import currentTime
 
 
 class Authorizable:
@@ -80,7 +81,7 @@ class MustVerifyEmail:
         return getattr(this, "email_verified_at", None) is not None
 
     def markEmailAsVerified(this) -> bool:
-        this.email_verified_at = datetime.now()
+        this.email_verified_at = currentTime()
         save = getattr(this, "save", None)
         return bool(save()) if callable(save) else True
 
