@@ -139,7 +139,7 @@ def test_jwt_guard_attempt_user_refresh_logout(manager, alice):
 
     bearer = manager.forRequest(FakeRequest(headers={"Authorization": f"Bearer {token}"}))
     assert bearer.guard("api").user().id == alice.id
-    assert bearer.guard("api").payload()["sub"] == alice.id
+    assert bearer.guard("api").payload()["sub"] == str(alice.id)
 
     renewed = bearer.guard("api").refresh()
     assert renewed != token

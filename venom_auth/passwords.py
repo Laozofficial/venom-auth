@@ -13,6 +13,7 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
+from venom_auth.clock import currentTime, storedTime
 from venom_auth.hashing import Hash, HashManager
 from venom_auth.providers import UserProvider
 
@@ -60,7 +61,7 @@ class MemoryTokenRepository(TokenRepository):
 
     def create(this, user: Any) -> str:
         token = secrets.token_hex(32)
-        this.rows[this._email(user)] = (this.hasher.make(token), datetime.now())
+        this.rows[this._email(user)] = (this.hasher.make(token), currentTime())
         return token
 
     def exists(this, user: Any, token: str) -> bool:
@@ -68,17 +69,17 @@ class MemoryTokenRepository(TokenRepository):
         if row is None:
             return False
         hashed, createdAt = row
-        return createdAt + timedelta(minutes=this.expires) > datetime.now() and this.hasher.check(token, hashed)
+        return createdAt + timedelta(minutes=this.expires) > currentTime() and this.hasher.check(token, hashed)
 
     def recentlyCreatedToken(this, user: Any) -> bool:
         row = this.rows.get(this._email(user))
-        return bool(row and this.throttle and row[1] + timedelta(seconds=this.throttle) > datetime.now())
+        return bool(row and this.throttle and row[1] + timedelta(seconds=this.throttle) > currentTime())
 
     def delete(this, user: Any) -> None:
         this.rows.pop(this._email(user), None)
 
     def deleteExpired(this) -> None:
-        limit = datetime.now() - timedelta(minutes=this.expires)
+        limit = currentTime() - timedelta(minutes=this.expires)
         this.rows = {email: row for email, row in this.rows.items() if row[1] > limit}
 
 
@@ -101,10 +102,14 @@ class DatabaseTokenRepository(TokenRepository):
 
     def create(this, user: Any) -> str:
         email = this._email(user)
-        this._query().where("email", email).delete()
         token = secrets.token_hex(32)
-        this._query().insert({"email": email, "token": this.hasher.make(token),
-                              "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+        row = {"token": this.hasher.make(token), "created_at": currentTime().strftime("%Y-%m-%d %H:%M:%S")}
+        this._query().where("email", email).delete()
+        try:
+            this._query().insert({"email": email, **row})
+        except Exception:  # noqa: BLE001  (the same person asked twice at once, and the other request saved first)
+            if not this._query().where("email", email).update(row):
+                raise
         return token
 
     def exists(this, user: Any, token: str) -> bool:
@@ -117,17 +122,17 @@ class DatabaseTokenRepository(TokenRepository):
         row = this._query().where("email", this._email(user)).first()
         if not row or not this.throttle:
             return False
-        return _parse(row["created_at"]) + timedelta(seconds=this.throttle) > datetime.now()
+        return storedTime(row["created_at"]) + timedelta(seconds=this.throttle) > currentTime()
 
     def delete(this, user: Any) -> None:
         this._query().where("email", this._email(user)).delete()
 
     def deleteExpired(this) -> None:
-        limit = (datetime.now() - timedelta(minutes=this.expires)).strftime("%Y-%m-%d %H:%M:%S")
+        limit = (currentTime() - timedelta(minutes=this.expires)).strftime("%Y-%m-%d %H:%M:%S")
         this._query().where("created_at", "<", limit).delete()
 
     def _expired(this, createdAt: Any) -> bool:
-        return _parse(createdAt) + timedelta(minutes=this.expires) <= datetime.now()
+        return storedTime(createdAt) + timedelta(minutes=this.expires) <= currentTime()
 
 
 class PasswordBroker:
@@ -239,9 +244,3 @@ class PasswordBrokerManager:
 
     def __getattr__(this, name: str) -> Any:
         return getattr(this.broker(), name)
-
-
-def _parse(value: Any) -> datetime:
-    if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(str(value).replace("Z", ""))

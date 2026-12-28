@@ -16,6 +16,10 @@ from venom_auth.hashing import Hash, HashManager
 
 
 class UserProvider:
+    def userType(this) -> str | None:
+        """A name for the kind of user found here. A token issued for one kind is refused for another."""
+        return None
+
     def retrieveById(this, identifier: Any) -> Any:
         raise NotImplementedError
 
@@ -46,6 +50,9 @@ class ModelUserProvider(UserProvider):
     def __init__(this, model: type, hasher: HashManager | None = None) -> None:
         this.model = model
         this.hasher = hasher or Hash
+
+    def userType(this) -> str | None:
+        return f"{this.model.__module__}.{this.model.__qualname__}"
 
     def createModel(this):
         return this.model()

@@ -373,8 +373,14 @@ class JwtGuard(Guard):
             return None
         if not claims or "sub" not in claims:
             return None
+        if claims.get("prv") and claims["prv"] != this._userTypeClaim():
+            return None  # issued for another kind of user, by a guard that shares this secret
         user = this.provider.retrieveById(claims["sub"])
         return user
+
+    def _userTypeClaim(this) -> str | None:
+        userType = this.provider.userType() if hasattr(this.provider, "userType") else None
+        return hashlib.sha256(userType.encode("utf-8")).hexdigest()[:40] if userType else None
 
     def check(this) -> bool:
         return this.user() is not None
@@ -402,7 +408,10 @@ class JwtGuard(Guard):
 
     def issue(this, subject: Any, claims: dict[str, Any] | None = None, ttl: int | None = None) -> str:
         now = int(time.time())
-        payload = {"sub": subject, "iat": now, "nbf": now, "exp": now + (ttl or this.ttl) * 60, "jti": secrets.token_hex(16)}
+        payload = {"sub": str(subject), "iat": now, "nbf": now, "exp": now + (ttl or this.ttl) * 60, "jti": secrets.token_hex(16)}
+        userType = this._userTypeClaim()
+        if userType:
+            payload["prv"] = userType
         if this.issuer:
             payload["iss"] = this.issuer
         if this.audience:
@@ -425,7 +434,7 @@ class JwtGuard(Guard):
         if not forceForever and time.time() > issuedAt + this.refreshTtl * 60:
             raise TokenException("The token can no longer be refreshed.")
         this.invalidate(claims)
-        kept = {key: value for key, value in claims.items() if key not in ("iat", "nbf", "exp", "jti", "sub", "iss", "aud")}
+        kept = {key: value for key, value in claims.items() if key not in ("iat", "nbf", "exp", "jti", "sub", "iss", "aud", "prv")}
         fresh = this.issue(claims["sub"], kept)
         this.setToken(fresh)
         return fresh
