@@ -68,7 +68,7 @@ def __getattr__(name: str):
     return value
 
 
-__version__ = "0.0.7"
+__version__ = "1.0.0"
 
 __all__ = [
     "AbstractProvider", "ArrayUserProvider", "Auth", "Auth0", "AuthManager", "AuthenticationException",
