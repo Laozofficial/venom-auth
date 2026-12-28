@@ -30,11 +30,11 @@ dependencies = []
 
 [project.optional-dependencies]
 # Sanctum and Passport keep their tokens in tables through VenomORM models: pip install venom-auth[tokens]
-tokens = ["venom-orm>=1.0,<2", "tzdata; sys_platform == 'win32'"]
+tokens = ["venom-orm>=1.0,<2"]
 bcrypt = ["bcrypt>=4"]
 argon2 = ["argon2-cffi>=23"]
 rsa = ["cryptography>=42"]
-all = ["bcrypt>=4", "argon2-cffi>=23", "cryptography>=42", "venom-orm>=1.0,<2", "tzdata; sys_platform == 'win32'"]
+all = ["bcrypt>=4", "argon2-cffi>=23", "cryptography>=42", "venom-orm>=1.0,<2"]
 dev = ["pytest>=8", "ruff>=0.6", "cryptography>=42", "venom-orm>=1.0,<2", "tzdata; sys_platform == 'win32'"]
 
 [project.urls]
