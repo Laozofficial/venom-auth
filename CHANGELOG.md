@@ -18,8 +18,16 @@ The first stable release. Everything documented keeps working in every 1.x relea
 
 ### Changed
 
+- **Breaking.** A JWT names the kind of user it was issued for in its `prv` claim, and a guard for another model refuses
+  it. `sub` is a string. Tokens issued before work until they expire.
 - The Venom packages it asks for are the 1.x ones.
 - Tested on Python 3.11 to 3.15.
+
+### Fixed
+
+- Sanctum, Passport and password reset tokens end on time when the server and the app are in different timezones.
+- Sanctum stores the morph name of a user when `Relation.morphMap()` has one.
+- Two password resets asked for at the same moment no longer fail.
 
 ## [0.0.7] - 2026-12-22
 
